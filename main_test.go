@@ -5,9 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -346,6 +348,36 @@ func TestMissingCommand(t *testing.T) {
 	code, _, errOut := flaky(t, "--", "flaky-no-such-command")
 	if code != 2 || !strings.Contains(errOut, "flaky-no-such-command") {
 		t.Errorf("exit code %d, stderr %q; want 2 and the command named", code, errOut)
+	}
+}
+
+type errWriter struct{ err error }
+
+func (w errWriter) Write([]byte) (int, error) { return 0, w.err }
+
+func TestJSONWriteError(t *testing.T) {
+	var errOut bytes.Buffer
+	code := run(context.Background(), []string{"--json", "-n", "1", "--", "true"}, console{
+		stdout: errWriter{&os.PathError{Op: "write", Path: "/dev/stdout", Err: syscall.EPIPE}},
+		stderr: &errOut,
+	})
+	if code != 130 {
+		t.Errorf("exit code %d, want 130 when the JSON pipe closes", code)
+	}
+	if errOut.Len() != 0 {
+		t.Errorf("stderr = %q, want no usage error for a closed pipe", errOut.String())
+	}
+
+	errOut.Reset()
+	code = run(context.Background(), []string{"--json", "-n", "1", "--", "true"}, console{
+		stdout: errWriter{os.ErrClosed},
+		stderr: &errOut,
+	})
+	if code != 2 {
+		t.Errorf("exit code %d, want 2 on a JSON write error", code)
+	}
+	if !strings.Contains(errOut.String(), "file already closed") {
+		t.Errorf("stderr = %q, want the write error", errOut.String())
 	}
 }
 
