@@ -143,6 +143,13 @@ func TestJSONPassRateDoesNotHideExtremes(t *testing.T) {
 				t.Errorf("pass_rate = %v, want 66.6667", rate)
 			}
 		}},
+		// Four decimals round 2/3 up to 66.6667, which is the threshold
+		// itself, while the run did not meet it.
+		{2, 3, 66.6667, false, func(t *testing.T, rate float64, raw string) {
+			if rate >= 66.6667 {
+				t.Errorf("pass_rate = %v contradicts a miss of 66.6667:\n%s", rate, raw)
+			}
+		}},
 		{9999999, 10000000, 100, false, func(t *testing.T, rate float64, raw string) {
 			if rate >= 100 || strings.Contains(raw, `"pass_rate": 100`) {
 				t.Errorf("pass_rate = %v hides the failure:\n%s", rate, raw)

@@ -59,7 +59,7 @@ func writeJSON(w io.Writer, opts *options, results []runner.Result, s summary) e
 			Runs:      s.runs,
 			Passes:    s.passes,
 			Fails:     len(s.failed),
-			PassRate:  jsonPassRate(s.passes, s.runs),
+			PassRate:  jsonPassRate(s.passes, s.runs, s.threshold),
 			Threshold: s.threshold,
 			OK:        s.ok(),
 			Stopped:   s.stopped,
@@ -104,18 +104,23 @@ func writeJSON(w io.Writer, opts *options, results []runner.Result, s summary) e
 // jsonPassRate rounds the pass rate for the summary. Four decimal places is
 // enough for an ordinary sample, but the rounded value must not be 0 or 100
 // unless the rate really is: that would hide a pass or a failure, which the
-// text report already refuses to do.
-func jsonPassRate(passes, runs int) float64 {
+// text report already refuses to do. It also must not round across threshold,
+// or pass_rate and ok would disagree.
+func jsonPassRate(passes, runs int, threshold float64) float64 {
 	if runs == 0 {
 		return 0
 	}
 	rate := 100 * float64(passes) / float64(runs)
+	ok := meetsThreshold(passes, runs, threshold)
 	for places := 4; places <= 12; places++ {
 		rounded := round(rate, places)
 		if passes != runs && rounded >= 100 {
 			continue
 		}
 		if passes != 0 && rounded == 0 {
+			continue
+		}
+		if !rateAgrees(rounded, threshold, ok) {
 			continue
 		}
 		return rounded

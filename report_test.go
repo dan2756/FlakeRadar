@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -10,21 +12,38 @@ import (
 
 func TestFormatPercent(t *testing.T) {
 	tests := []struct {
-		n, total int
-		want     string
+		n, total  int
+		threshold float64
+		want      string
 	}{
-		{10, 10, "100.0%"},
-		{9, 10, "90.0%"},
-		{0, 10, "0.0%"},
-		{2, 3, "66.7%"},
-		{9999, 10000, "99.99%"},
-		{1, 100000, "0.001%"},
-		{0, 0, "-"},
+		{10, 10, 100, "100.0%"},
+		{9, 10, 100, "90.0%"},
+		{0, 10, 100, "0.0%"},
+		{2, 3, 100, "66.7%"},
+		{9999, 10000, 100, "99.99%"},
+		{1, 100000, 100, "0.001%"},
+		{0, 0, 100, "-"},
+		// 2/3 is 66.666...%. One decimal rounds it to 66.7, which would
+		// look like it met a threshold of 66.7 when it did not.
+		{2, 3, 66.7, "66.67%"},
+		{2, 3, 66.67, "66.667%"},
+		{2, 3, 66.66, "66.7%"},
+		// Six decimals would still print 0.000000% and hide the pass.
+		{1, 1000000000, 100, "0.0000001%"},
 	}
 	for _, tt := range tests {
-		if got := formatPercent(tt.n, tt.total); got != tt.want {
-			t.Errorf("formatPercent(%d, %d) = %q, want %q", tt.n, tt.total, got, tt.want)
+		if got := formatPercent(tt.n, tt.total, tt.threshold); got != tt.want {
+			t.Errorf("formatPercent(%d, %d, %v) = %q, want %q", tt.n, tt.total, tt.threshold, got, tt.want)
 		}
+	}
+}
+
+func TestPassRateAgreesWithVerdict(t *testing.T) {
+	var buf bytes.Buffer
+	writeReport(&buf, "true", summary{runs: 3, passes: 2, threshold: 66.7})
+	out := buf.String()
+	if !strings.Contains(out, "pass rate  66.67%\n") || !strings.Contains(out, "FAIL  2/3 runs passed (threshold 66.7%)\n") {
+		t.Errorf("pass rate and verdict disagree:\n%s", out)
 	}
 }
 

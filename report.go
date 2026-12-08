@@ -83,6 +83,16 @@ func meetsThreshold(passes, runs int, threshold float64) bool {
 	return float64(passes)*100 >= threshold*float64(runs)-1e-9
 }
 
+// rateAgrees reports whether a rounded percentage sits on the same side of
+// threshold as the verdict. A miss has to stay strictly below it: rounding
+// 66.666...% up to 66.7% would look like a hit against a threshold of 66.7.
+func rateAgrees(shown, threshold float64, ok bool) bool {
+	if ok {
+		return shown >= threshold
+	}
+	return shown < threshold
+}
+
 // verdict is the report's last line.
 func (s summary) verdict() string {
 	word := "PASS"
@@ -108,7 +118,7 @@ func writeReport(w io.Writer, command string, s summary) {
 	field(w, "runs", runs)
 	field(w, "passes", strconv.Itoa(s.passes))
 	field(w, "fails", strconv.Itoa(len(s.failed)))
-	field(w, "pass rate", formatPercent(s.passes, s.runs))
+	field(w, "pass rate", formatPercent(s.passes, s.runs, s.threshold))
 
 	fmt.Fprintln(w)
 	writeTiming(w, s)
@@ -201,18 +211,21 @@ func field(w io.Writer, label, value string) {
 
 // formatPercent formats n/total as a percentage. Rather than round 99.97%
 // up to 100.0% (or 0.03% down to 0.0%), which would hide a failure (or a
-// pass), it adds decimals until the difference shows.
-func formatPercent(n, total int) string {
+// pass), it adds decimals until the difference shows. It also refuses a
+// rounding that would land on the other side of threshold from the verdict.
+func formatPercent(n, total int, threshold float64) string {
 	if total == 0 {
 		return "-"
 	}
 	rate := 100 * float64(n) / float64(total)
+	ok := meetsThreshold(n, total, threshold)
 	var s string
-	for prec := 1; prec <= 6; prec++ {
+	for prec := 1; prec <= 12; prec++ {
 		s = strconv.FormatFloat(rate, 'f', prec, 64)
 		hidesFail := n != total && strings.HasPrefix(s, "100")
 		hidesPass := n != 0 && strings.Trim(s, "0.") == ""
-		if !hidesFail && !hidesPass {
+		shown, _ := strconv.ParseFloat(s, 64)
+		if !hidesFail && !hidesPass && rateAgrees(shown, threshold, ok) {
 			break
 		}
 	}
