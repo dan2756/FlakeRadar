@@ -169,6 +169,12 @@ func run(ctx context.Context, args []string, con console) int {
 	switch {
 	case opts.json:
 		if err := writeJSON(stdout, opts, results, s); err != nil {
+			// A closed output pipe (FlakeRadar --json ... | head) is an
+			// interrupt, the same as -v. The write can fail with EPIPE
+			// before SIGPIPE cancels ctx, and that is not a usage error.
+			if ctx.Err() != nil || errors.Is(err, syscall.EPIPE) {
+				return 130
+			}
 			fmt.Fprintf(stderr, "FlakeRadar: %v\n", err)
 			return 2
 		}
