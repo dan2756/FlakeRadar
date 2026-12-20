@@ -199,12 +199,12 @@ func runOnce(ctx context.Context, cfg Config, index int) (Result, error) {
 
 // interpretWait turns what Cmd.Wait returned into a run result.
 //
-// Cancel kills the process group. Killing a zombie still succeeds, so if the
-// command has already exited 0, Wait substitutes the context error and a
-// pass would otherwise be reported as a timeout or dropped. A non-zero exit
-// the command produced itself is a finished run too, and is kept when Run is
-// stopping. A run killed by a signal while stopping is left out; one killed
-// after its deadline is a timeout.
+// Cancel kills the process group. Killing a zombie still succeeds, so Wait
+// can report the context error for a command that has already exited. An
+// exit the command produced itself is a finished run: a pass stays a pass,
+// and a non-zero status is kept even if a timeout or stop raced in. A run
+// killed by a signal while stopping is left out; one killed after its
+// deadline is a timeout.
 func interpretWait(parent, runCtx context.Context, state *os.ProcessState, waitErr error) (Result, error) {
 	if waitErr != nil && state != nil && state.Success() {
 		waitErr = nil
@@ -212,18 +212,17 @@ func interpretWait(parent, runCtx context.Context, state *os.ProcessState, waitE
 	if waitErr == nil {
 		return Result{}, nil
 	}
-	stopping := parent.Err() != nil
-	var exitErr *exec.ExitError
-	if stopping && errors.As(waitErr, &exitErr) && finishedVoluntarily(exitErr.ProcessState) {
-		code, sig := exitStatus(exitErr.ProcessState)
+	if state != nil && finishedVoluntarily(state) {
+		code, sig := exitStatus(state)
 		return Result{ExitCode: code, Signal: sig}, nil
 	}
-	if stopping {
+	if parent.Err() != nil {
 		return Result{}, errCanceled
 	}
 	if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
 		return Result{ExitCode: -1, TimedOut: true}, nil
 	}
+	var exitErr *exec.ExitError
 	if errors.As(waitErr, &exitErr) {
 		code, sig := exitStatus(exitErr.ProcessState)
 		return Result{ExitCode: code, Signal: sig}, nil
