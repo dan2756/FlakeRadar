@@ -450,10 +450,16 @@ func TestInterpretWait(t *testing.T) {
 			wantCode: 3,
 		},
 		{
-			name:   "deadline still wins over a non-zero exit",
+			name:   "finished non-zero exit stands when the deadline races in",
 			parent: alive, runCtx: deadline,
 			state: failState, err: failErr,
-			wantCode: -1, wantTimeout: true,
+			wantCode: 3,
+		},
+		{
+			name:   "finished non-zero exit stands when Wait reports the deadline",
+			parent: alive, runCtx: deadline,
+			state: failState, err: context.DeadlineExceeded,
+			wantCode: 3,
 		},
 		{
 			name:   "signal death while stopping is dropped",
