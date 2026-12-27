@@ -23,6 +23,17 @@ func TestTailBuffer(t *testing.T) {
 	}
 }
 
+func TestTailBufferBytesIdempotent(t *testing.T) {
+	b := newTailBuffer(10)
+	b.Write([]byte("aaa\nbbb\nccc\n"))
+	first := string(append([]byte(nil), b.Bytes()...))
+	dropped := b.dropped
+	second := string(b.Bytes())
+	if first != "bbb\nccc\n" || second != first || b.dropped != dropped {
+		t.Fatalf("Bytes not idempotent: first %q dropped %d; second %q dropped %d", first, dropped, second, b.dropped)
+	}
+}
+
 func TestTailBufferKeepsLonePartialLine(t *testing.T) {
 	// One line longer than the window, the way print and echo end it.
 	// The tail is only the end of that line; discarding it up to the

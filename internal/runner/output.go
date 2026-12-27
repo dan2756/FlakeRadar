@@ -12,6 +12,7 @@ type tailBuffer struct {
 	max     int
 	buf     []byte
 	dropped int64 // bytes discarded from the front
+	aligned bool  // buf already starts at a line boundary, or is one partial line
 }
 
 func newTailBuffer(max int) *tailBuffer {
@@ -32,6 +33,7 @@ func (t *tailBuffer) trim() {
 	if over := len(t.buf) - t.max; over > 0 {
 		t.dropped += int64(over)
 		t.buf = append(t.buf[:0], t.buf[over:]...)
+		t.aligned = false
 	}
 }
 
@@ -39,13 +41,15 @@ func (t *tailBuffer) trim() {
 // first complete line, and the partial line is counted as dropped too.
 // When that partial line is all that remains, it is kept: a run that
 // printed one long line would otherwise look like it printed nothing.
+// Calling Bytes again returns the same tail; it does not drop another line.
 func (t *tailBuffer) Bytes() []byte {
 	t.trim()
-	if t.dropped > 0 {
+	if t.dropped > 0 && !t.aligned {
 		if i := bytes.IndexByte(t.buf, '\n'); i >= 0 && i+1 < len(t.buf) {
 			t.dropped += int64(i + 1)
 			t.buf = t.buf[i+1:]
 		}
+		t.aligned = true
 	}
 	return t.buf
 }
