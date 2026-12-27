@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -76,11 +77,28 @@ func (s summary) ok() bool {
 // meetsThreshold reports whether passes out of runs is at least threshold
 // percent. It compares passes*100 with threshold*runs rather than the
 // rounded pass rate, so 19 of 20 meets a threshold of 95.
+//
+// The product can land a ulp below an equal threshold (1 of 11 against
+// 100/11). A few ulps of slack keeps that hit. A coarser 1e-9 slack
+// treated a near miss as a pass: 1 of 3 is below 33.3333333334.
 func meetsThreshold(passes, runs int, threshold float64) bool {
 	if runs == 0 {
 		return false
 	}
-	return float64(passes)*100 >= threshold*float64(runs)-1e-9
+	lhs := float64(passes) * 100
+	rhs := threshold * float64(runs)
+	if lhs >= rhs {
+		return true
+	}
+	return rhs-lhs <= 4*ulp(rhs)
+}
+
+func ulp(x float64) float64 {
+	x = math.Abs(x)
+	if x == 0 || math.IsInf(x, 0) || math.IsNaN(x) {
+		return math.SmallestNonzeroFloat64
+	}
+	return math.Nextafter(x, math.Inf(1)) - x
 }
 
 // rateAgrees reports whether a rounded percentage sits on the same side of

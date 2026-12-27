@@ -45,6 +45,13 @@ func TestPassRateAgreesWithVerdict(t *testing.T) {
 	if !strings.Contains(out, "pass rate  66.67%\n") || !strings.Contains(out, "FAIL  2/3 runs passed (threshold 66.7%)\n") {
 		t.Errorf("pass rate and verdict disagree:\n%s", out)
 	}
+
+	buf.Reset()
+	writeReport(&buf, "true", summary{runs: 3, passes: 1, threshold: 33.3333333334})
+	out = buf.String()
+	if !strings.Contains(out, "FAIL  1/3 runs passed (threshold 33.3333333334%)\n") {
+		t.Errorf("1/3 should miss a threshold just above 1/3:\n%s", out)
+	}
 }
 
 func TestFormatDurations(t *testing.T) {
@@ -90,6 +97,11 @@ func TestMeetsThreshold(t *testing.T) {
 		{0, 0, 0, false}, // nothing ran, nothing passed
 		{9999, 10000, 99.99, true},
 		{9998, 10000, 99.99, false},
+		{1, 11, 9.090909090909092, true},  // 100/11, product is 1 ulp high
+		{5, 15, 33.333333333333336, true}, // 100/3, same rounding
+		{1, 3, 33.3333333334, false},      // just above 1/3; 1e-9 slack used to pass
+		{2, 3, 66.6666666667, false},
+		{1, 6, 16.6666666667, false},
 	}
 	for _, tt := range tests {
 		if got := meetsThreshold(tt.passes, tt.runs, tt.threshold); got != tt.want {
